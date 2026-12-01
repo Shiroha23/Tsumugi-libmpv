@@ -255,15 +255,20 @@ EOF
   # videotoolbox-gl 是 macOS 的 CGL 互操作，不开），
   # 在模拟器上用软件渲染 API（sw，总是可用）。声音：audiounit。
   # 导出符号只留 mpv_*（静态链接的 FFmpeg 等不导出，避免与应用中的其他库冲突）。
+  # mpv 的 meson 没有为 ios-gl（EAGLContext）与 audiounit（AVAudioSession）声明 OpenGLES / AVFoundation 框架：
+  # 这里显式链接，并以 -undefined error 链接，所有符号都绑定到确定的系统库（不留到运行时按名查找）。
   local EXPORTS=$BUILD/mpv-exports.txt
   echo '_mpv_*' > "$EXPORTS"
+  local MPV_LINK="$FLAGS, '-Wl,-exported_symbols_list,$EXPORTS', '-Wl,-headerpad_max_install_names', '-Wl,-dead_strip'"
+  MPV_LINK+=", '-Wl,-framework,OpenGLES', '-Wl,-framework,AVFoundation', '-Wl,-undefined,error'"
   meson setup "$BUILD/mpv" "$SRC/mpv" --cross-file "$CROSS" --prefix "$PREFIX" --libdir lib \
     --buildtype release -Db_ndebug=true -Ddefault_library=shared -Dprefer_static=true --wrap-mode=nodownload \
     --auto-features=disabled -Dgpl=false -Dcplayer=false -Dlibmpv=true -Dbuild-date=false -Dtests=false \
     -Dgl=enabled -Dplain-gl=enabled -Dios-gl=enabled -Daudiounit=enabled -Dzlib=enabled \
     -Dvector=enabled \
-    -Dc_link_args="[$FLAGS, '-Wl,-exported_symbols_list,$EXPORTS', '-Wl,-headerpad_max_install_names', '-Wl,-dead_strip']" \
-    -Dobjc_link_args="[$FLAGS, '-Wl,-exported_symbols_list,$EXPORTS', '-Wl,-headerpad_max_install_names', '-Wl,-dead_strip']"
+    -Dc_link_args="[$MPV_LINK]" -Dobjc_link_args="[$MPV_LINK]"
+  # 诊断：libmpv 的链接命令中出现的 -undefined 选项（便于定位 dynamic_lookup 的来源）。
+  grep -o -- '-undefined[, ][a-z_]*' "$BUILD/mpv/build.ninja" | sort | uniq -c || true
   ninja -C "$BUILD/mpv" -j "$JOBS"
   ninja -C "$BUILD/mpv" install
   python3 - "$BUILD/mpv/meson-info/intro-buildoptions.json" <<'PY'
@@ -330,6 +335,10 @@ EOF
     echo "$slice: Mpv depends on non-system libraries (listed above)" >&2; return 1
   fi
   grep -q -x '/usr/lib/libz.1.dylib' "$BUILD/mpv.needed" || { echo "$slice: Mpv does not link the system libz" >&2; return 1; }
+  # 每个外部符号都绑定到上面的某个库（两级命名空间），没有运行时按名查找（dynamic_lookup）的符号。
+  if "$NM" -m -u "$f" | grep -E 'dynamically looked up|flat namespace'; then
+    echo "$slice: Mpv has unbound symbols (listed above)" >&2; return 1
+  fi
   # media_kit 经 FFI 查找的符号；除 mpv_* 外不导出其他符号。
   "$NM" -gU "$f" | awk '{ print $NF }' | sort -u > "$BUILD/mpv.exports"
   for sym in _mpv_create _mpv_client_api_version _mpv_render_context_create _mpv_render_context_render; do
@@ -353,9 +362,12 @@ done
 FWS=$WORK/frameworks
 rm -rf "$FWS/iphonesimulator"; mkdir -p "$FWS/iphonesimulator"
 cp -R "$FWS/iphonesimulator-arm64/Mpv.framework" "$FWS/iphonesimulator/"
+# 在框架目录外合并并签名（与设备切片一样只签二进制，不生成 _CodeSignature/）。
 lipo -create "$FWS/iphonesimulator-arm64/Mpv.framework/Mpv" "$FWS/iphonesimulator-x86_64/Mpv.framework/Mpv" \
-  -output "$FWS/iphonesimulator/Mpv.framework/Mpv"
-codesign --force --sign - "$FWS/iphonesimulator/Mpv.framework/Mpv"
+  -output "$FWS/Mpv-simulator"
+codesign --force --sign - "$FWS/Mpv-simulator"
+mv "$FWS/Mpv-simulator" "$FWS/iphonesimulator/Mpv.framework/Mpv"
+[[ ! -e "$FWS/iphonesimulator/Mpv.framework/_CodeSignature" ]] || { echo 'unexpected _CodeSignature' >&2; exit 1; }
 PKG=$WORK/pkg/$TAG
 rm -rf "$WORK/pkg"; mkdir -p "$PKG/include/mpv"
 xcodebuild -create-xcframework \
