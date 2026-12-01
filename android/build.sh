@@ -228,11 +228,12 @@ EOF
   done
 
   # ---- mpv → libmpv.so ----
+  # 不加 -Dprefer_static：本目录的依赖本来只有静态库，而系统库（libz 等）要按 .so 链接，不能取 NDK 自带的 libz.a。
   # --auto-features=disabled：只开下面显式列出的特性（不带 lua / javascript / libarchive / iconv / 网络库等）。
   # 画面：media_kit 在 Android 上用 vo=gpu、gpu-context=android（egl-android），硬解 mediacodec(-copy)（android-media-ndk）。
   # 声音：audiotrack（JNI）/ aaudio（运行时 dlopen，API 26+）/ opensles。
   meson setup "$BUILD/mpv" "$SRC/mpv" --cross-file "$CROSS" --prefix "$PREFIX" --libdir lib \
-    --buildtype release -Db_ndebug=true -Ddefault_library=shared -Dprefer_static=true --wrap-mode=nodownload \
+    --buildtype release -Db_ndebug=true -Ddefault_library=shared --wrap-mode=nodownload \
     --auto-features=disabled -Dgpl=false -Dcplayer=false -Dlibmpv=true -Dbuild-date=false -Dtests=false \
     -Dgl=enabled -Degl-android=enabled -Dandroid-media-ndk=enabled \
     -Daudiotrack=enabled -Daaudio=enabled -Dopensles=enabled -Dzlib=enabled -Dvector=enabled \
@@ -271,6 +272,8 @@ PY
       echo "$abi/$lib: LOAD segments not 16 KB aligned" >&2; return 1
     fi
   done
+  # zlib 用系统的 libz.so（不静态链接 NDK 的 libz.a，以免随包分发未列出的组件）。
+  grep -q -x libz.so "$BUILD/libmpv.so.needed" || { echo "$abi/libmpv.so does not link the system libz.so" >&2; return 1; }
   # media_kit 经 FFI 查找的符号。
   llvm-nm -D --defined-only "$PREFIX/lib/libmpv.so" | awk '{ print $NF }' | sort -u > "$BUILD/libmpv.exports"
   for sym in mpv_create mpv_client_api_version mpv_lavc_set_java_vm; do
