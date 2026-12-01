@@ -1,0 +1,33 @@
+FFmpeg 8.1.3（只用于 iOS 构建）：VideoToolbox 硬解高于 8 位的视频时输出 BGRA，而不是 P010 等 16 位格式。
+media_kit 在 iOS 设备上用 OpenGL ES 渲染（mpv 的 ios-gl 互操作），OpenGL ES 没有它需要的 16 位纹理格式，
+映射失败时 mpv 不会退回软解，画面一直黑屏（10 位 HEVC 等）。改为让 VideoToolbox 转换成 BGRA（失去 HDR，但能播放）。
+media_kit 原来随包的 iOS 构建带有同样效果的补丁。第二处让 BGRA 在非全范围（video range）请求时也能映射到 CoreVideo 格式。
+
+--- a/libavcodec/videotoolbox.c
++++ b/libavcodec/videotoolbox.c
+@@ -1200,6 +1200,12 @@
+     if (descriptor->flags & AV_PIX_FMT_FLAG_ALPHA)
+         return (depth > 8) ? AV_PIX_FMT_AYUV64 : AV_PIX_FMT_AYUV;
+ 
++#if TARGET_OS_IPHONE
++    /* Tsumugi: OpenGL ES on iOS has no 16-bit textures for mpv's ios-gl interop; let VideoToolbox convert. */
++    if (depth > 8)
++        return AV_PIX_FMT_BGRA;
++#endif
++
+ #if HAVE_KCVPIXELFORMATTYPE_444YPCBCR16BIPLANARVIDEORANGE
+     if (depth > 10)
+         return descriptor->log2_chroma_w == 0 ? AV_PIX_FMT_P416 : AV_PIX_FMT_P216;
+--- a/libavutil/hwcontext_videotoolbox.c
++++ b/libavutil/hwcontext_videotoolbox.c
+@@ -49,6 +49,10 @@
+     { kCVPixelFormatType_420YpCbCr8Planar,              false, AV_PIX_FMT_YUV420P },
+     { kCVPixelFormatType_420YpCbCr8PlanarFullRange,     true,  AV_PIX_FMT_YUV420P },
+     { kCVPixelFormatType_422YpCbCr8,                    false, AV_PIX_FMT_UYVY422 },
++#if TARGET_OS_IPHONE
++    /* Tsumugi: also map BGRA for video-range requests (videotoolbox_best_pixel_format returns it for > 8-bit). */
++    { kCVPixelFormatType_32BGRA,                        false, AV_PIX_FMT_BGRA },
++#endif
+     { kCVPixelFormatType_32BGRA,                        true,  AV_PIX_FMT_BGRA },
+ #ifdef kCFCoreFoundationVersionNumber10_7
+     { kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,  false, AV_PIX_FMT_NV12 },
