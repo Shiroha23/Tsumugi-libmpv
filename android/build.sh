@@ -123,15 +123,15 @@ SYSTEM_LIBS='^(libc|libm|libdl|liblog|libandroid|libEGL|libGLESv2|libGLESv3|libO
 LINK_FLAGS=(-Wl,-z,max-page-size=16384 -Wl,--gc-sections -Wl,--exclude-libs,ALL)
 
 build_abi() { # build_abi <ABI>
-  local abi=$1 cc_triple cpu_family cpu ff_arch ff_extra=() ass_asm=enabled
+  local abi=$1 cc_triple cpu_family cpu ff_arch ff_cpu ff_extra=() ass_asm=enabled
   case "$abi" in
-    arm64-v8a)   cc_triple=aarch64-linux-android;    cpu_family=aarch64; cpu=armv8-a; ff_arch=aarch64 ;;
+    arm64-v8a)   cc_triple=aarch64-linux-android;    cpu_family=aarch64; cpu=armv8-a; ff_arch=aarch64; ff_cpu=armv8-a ;;
     # libass 的汇编只有 x86 与 aarch64 版本。
-    armeabi-v7a) cc_triple=armv7a-linux-androideabi; cpu_family=arm;     cpu=armv7-a; ff_arch=arm
+    armeabi-v7a) cc_triple=armv7a-linux-androideabi; cpu_family=arm;     cpu=armv7-a; ff_arch=arm;     ff_cpu=armv7-a
                  ass_asm=disabled ;;
-    x86_64)      cc_triple=x86_64-linux-android;     cpu_family=x86_64;  cpu=x86_64;  ff_arch=x86_64 ;;
+    x86_64)      cc_triple=x86_64-linux-android;     cpu_family=x86_64;  cpu=x86_64;  ff_arch=x86_64;  ff_cpu=generic ;;
     # 32 位 x86：FFmpeg 与 libass 的汇编不是位置无关代码（会产生 Android 拒绝加载的文本重定位），关闭。
-    x86)         cc_triple=i686-linux-android;       cpu_family=x86;     cpu=i686;    ff_arch=x86
+    x86)         cc_triple=i686-linux-android;       cpu_family=x86;     cpu=i686;    ff_arch=x86;     ff_cpu=i686
                  ff_extra=(--disable-asm); ass_asm=disabled ;;
     *) echo "unknown ABI $abi" >&2; return 1 ;;
   esac
@@ -189,7 +189,7 @@ EOF
 
   # ---- FFmpeg ----
   FF_CONFIGURE=(
-    --prefix="$PREFIX" --enable-cross-compile --target-os=android --arch=$ff_arch --cpu=$cpu
+    --prefix="$PREFIX" --enable-cross-compile --target-os=android --arch=$ff_arch --cpu=$ff_cpu
     --cc="$CC" --cxx="$CXX" --ar=llvm-ar --nm=llvm-nm --ranlib=llvm-ranlib --strip=llvm-strip
     --pkg-config=pkg-config --pkg-config-flags=--static --extra-ldflags=-Wl,-z,max-page-size=16384
     --enable-version3 --enable-static --disable-shared --disable-programs --disable-doc --disable-debug --disable-autodetect
