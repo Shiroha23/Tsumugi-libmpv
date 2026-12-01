@@ -399,7 +399,7 @@ copy_license toolchain-runtime "$HERE/licenses/llvm-runtime.txt"
 
 {
   echo "# $TAG"
-  echo "# 由 Tsumugi-libmpv 仓库的 ios/build.sh 构建。Mpv.xcframework：ios-arm64（设备）、ios-arm64_x86_64-simulator；最低 iOS $MIN_IOS。"
+  echo "# 由 Tsumugi-libmpv 仓库的 ios/build.sh 构建。Mpv.xcframework：ios-arm64（设备）、ios-arm64_x86_64-simulator；最低 iOS ${MIN_IOS}。"
   echo
   echo "## 源码（sources.tsv）"
   grep -v '^#' "$HERE/sources.tsv"
@@ -418,10 +418,10 @@ copy_license toolchain-runtime "$HERE/licenses/llvm-runtime.txt"
   echo
   for entry in "${SLICES[@]}"; do
     slice=${entry%% *}
-    echo "## $slice：mpv 实际启用的特性（config.h 中为 1 的 HAVE_*）"
+    echo "## ${slice}：mpv 实际启用的特性（config.h 中为 1 的 HAVE_*）"
     sed -n 's/^#define HAVE_\([A-Z0-9_]*\) 1$/\1/p' "$WORK/build/$slice/mpv/config.h" | tr 'A-Z_' 'a-z-' | sort | tr '\n' ' '
     echo
-    echo "## $slice：依赖的系统库与框架"
+    echo "## ${slice}：依赖的系统库与框架"
     tr '\n' ' ' < "$WORK/build/$slice/mpv.needed"
     echo
     echo
