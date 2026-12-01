@@ -120,7 +120,7 @@ join() { local IFS=,; echo "$*"; }
 
 # libmpv.so / libmediakitandroidhelper.so 只允许依赖的 Android 系统库（NDK 稳定 API）。
 SYSTEM_LIBS='^(libc|libm|libdl|liblog|libandroid|libEGL|libGLESv2|libGLESv3|libOpenSLES|libmediandk|libz)\.so$'
-LINK_FLAGS=(-Wl,-z,max-page-size=16384 -Wl,--gc-sections -Wl,--exclude-libs,ALL)
+LINK_FLAGS=(-Wl,-z,max-page-size=16384 -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,--no-undefined)
 
 build_abi() { # build_abi <ABI>
   local abi=$1 cc_triple cpu_family cpu ff_arch ff_cpu ff_extra=() ass_asm=enabled
@@ -136,6 +136,8 @@ build_abi() { # build_abi <ABI>
     *) echo "unknown ABI $abi" >&2; return 1 ;;
   esac
   local CC=$TC/bin/$cc_triple$API-clang CXX=$TC/bin/$cc_triple$API-clang++
+  # NDK sysroot 中该架构的库目录（32 位 ARM 为 arm-linux-androideabi）。
+  local SYSLIB=$TC/sysroot/usr/lib/${cc_triple/armv7a/arm}
   local PREFIX=$WORK/prefix/$abi BUILD=$WORK/build/$abi
   mkdir -p "$PREFIX" "$BUILD"
   export PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig" PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR=
@@ -221,10 +223,13 @@ EOF
     -Ddemos=false -Dtests=false -Dbench=false -Dfuzz=false -Dunwind=disabled -Dxxhash=disabled
 
   # libplacebo / HarfBuzz 含 C++ 代码，而 mpv 用 C 编译器链接：静态链接时需要显式带上 NDK 的静态 libc++。
+  # 用归档的完整路径而不是 -lc++_static：meson 会对重复的 -l 去重，只保留在 libplacebo.a 之前的那一处，
+  # libplacebo 用到的 std::to_chars 因此不会被链接进来（只在设备上 dlopen 时才暴露）；完整路径的静态库由 meson 放进同一个链接组。
+  [[ -f "$SYSLIB/libc++_static.a" && -f "$SYSLIB/libc++abi.a" ]] || { echo "libc++_static.a not found in $SYSLIB" >&2; return 1; }
+  local cxxlibs="$SYSLIB/libc++_static.a $SYSLIB/libc++abi.a"
   for pc in libplacebo harfbuzz; do
-    grep -q -- '-lc++_static' "$PREFIX/lib/pkgconfig/$pc.pc" ||
-      sed -i 's/^Libs.private:/Libs.private: -lc++_static -lc++abi/; t; $a Libs.private: -lc++_static -lc++abi' \
-        "$PREFIX/lib/pkgconfig/$pc.pc"
+    grep -q -- 'libc++_static' "$PREFIX/lib/pkgconfig/$pc.pc" ||
+      sed -i "s#^Libs.private:#Libs.private: $cxxlibs#; t; \$a Libs.private: $cxxlibs" "$PREFIX/lib/pkgconfig/$pc.pc"
   done
 
   # ---- mpv → libmpv.so ----
@@ -237,7 +242,7 @@ EOF
     --auto-features=disabled -Dgpl=false -Dcplayer=false -Dlibmpv=true -Dbuild-date=false -Dtests=false \
     -Dgl=enabled -Degl-android=enabled -Dandroid-media-ndk=enabled \
     -Daudiotrack=enabled -Daaudio=enabled -Dopensles=enabled -Dzlib=enabled -Dvector=enabled \
-    -Dc_link_args="['-Wl,-z,max-page-size=16384', '-Wl,--gc-sections', '-Wl,--exclude-libs,ALL']"
+    -Dc_link_args="['-Wl,-z,max-page-size=16384', '-Wl,--gc-sections', '-Wl,--exclude-libs,ALL', '-Wl,--no-undefined']"
   ninja -C "$BUILD/mpv" -j "$JOBS"
   ninja -C "$BUILD/mpv" install
   python3 - "$BUILD/mpv/meson-info/intro-buildoptions.json" <<'PY'
