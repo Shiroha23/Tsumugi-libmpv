@@ -223,13 +223,14 @@ EOF
     -Ddemos=false -Dtests=false -Dbench=false -Dfuzz=false -Dunwind=disabled -Dxxhash=disabled
 
   # libplacebo / HarfBuzz 含 C++ 代码，而 mpv 用 C 编译器链接：静态链接时需要显式带上 NDK 的静态 libc++。
-  # 用归档的完整路径而不是 -lc++_static：meson 会对重复的 -l 去重，只保留在 libplacebo.a 之前的那一处，
-  # libplacebo 用到的 std::to_chars 因此不会被链接进来（只在设备上 dlopen 时才暴露）；完整路径的静态库由 meson 放进同一个链接组。
+  # 加在 Libs: 行（mpv 不以 prefer_static 构建时 meson 不读 Libs.private），用归档的完整路径（由 meson 放进同一个链接组，
+  # 不会像重复的 -lc++_static 那样被去重到 libplacebo.a 之前，漏掉 libplacebo 用到的 std::to_chars）。
   [[ -f "$SYSLIB/libc++_static.a" && -f "$SYSLIB/libc++abi.a" ]] || { echo "libc++_static.a not found in $SYSLIB" >&2; return 1; }
   local cxxlibs="$SYSLIB/libc++_static.a $SYSLIB/libc++abi.a"
   for pc in libplacebo harfbuzz; do
     grep -q -- 'libc++_static' "$PREFIX/lib/pkgconfig/$pc.pc" ||
-      sed -i "s#^Libs.private:#Libs.private: $cxxlibs#; t; \$a Libs.private: $cxxlibs" "$PREFIX/lib/pkgconfig/$pc.pc"
+      sed -i "s#^Libs:.*#& $cxxlibs#" "$PREFIX/lib/pkgconfig/$pc.pc"
+    grep -q -- 'libc++_static' "$PREFIX/lib/pkgconfig/$pc.pc" || { echo "cannot add libc++ to $pc.pc" >&2; return 1; }
   done
 
   # ---- mpv → libmpv.so ----
