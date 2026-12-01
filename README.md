@@ -58,7 +58,7 @@ bash android/build.sh <工作目录> <输出目录>
 - 输出 `<TAG>.zip`（`lib/<ABI>/libmpv.so`、`lib/<ABI>/libmediakitandroidhelper.so`、`include/mpv/*.h`、`licenses/`、
   `BUILD_INFO.txt`）、`<TAG>-sources.tar` 与 `SHA256SUMS`，源码包的用法与 Windows 相同。
 
-iOS：在 macOS（CI 为 macos-15，Xcode 版本固定在 `.github/workflows/ios.yml`）上用 Xcode 的 clang 构建三个切片
+iOS：在 macOS（CI 为 macos-26，Xcode 版本固定在 `.github/workflows/ios.yml`）上用 Xcode 的 clang 构建三个切片
 （设备 arm64、模拟器 arm64 与 x86_64），模拟器两个架构合成通用二进制后与设备切片组成 xcframework。
 宿主上需要 Xcode、meson、ninja、nasm、pkg-config、GNU tar（`gtar`）、python3、curl、xz 与 zip。
 

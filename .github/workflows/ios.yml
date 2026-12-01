@@ -28,13 +28,13 @@ concurrency:
 jobs:
   build:
     name: Build Mpv.xcframework
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 180
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     env:
       # 固定 Xcode（iOS SDK 与编译器）；版本写进 BUILD_INFO.txt，PR 构建与发布用同一版本，源码包才逐字节相同。
-      XCODE_APP: /Applications/Xcode_16.4.app
+      XCODE_APP: /Applications/Xcode_26.6.app
     steps:
       - uses: actions/checkout@v4
       - id: tag
