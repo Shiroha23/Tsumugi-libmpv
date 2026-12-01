@@ -126,7 +126,9 @@ build_abi() { # build_abi <ABI>
   local abi=$1 cc_triple cpu_family cpu ff_arch ff_extra=() ass_asm=enabled
   case "$abi" in
     arm64-v8a)   cc_triple=aarch64-linux-android;    cpu_family=aarch64; cpu=armv8-a; ff_arch=aarch64 ;;
-    armeabi-v7a) cc_triple=armv7a-linux-androideabi; cpu_family=arm;     cpu=armv7-a; ff_arch=arm ;;
+    # libass 的汇编只有 x86 与 aarch64 版本。
+    armeabi-v7a) cc_triple=armv7a-linux-androideabi; cpu_family=arm;     cpu=armv7-a; ff_arch=arm
+                 ass_asm=disabled ;;
     x86_64)      cc_triple=x86_64-linux-android;     cpu_family=x86_64;  cpu=x86_64;  ff_arch=x86_64 ;;
     # 32 位 x86：FFmpeg 与 libass 的汇编不是位置无关代码（会产生 Android 拒绝加载的文本重定位），关闭。
     x86)         cc_triple=i686-linux-android;       cpu_family=x86;     cpu=i686;    ff_arch=x86
