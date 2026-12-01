@@ -1,0 +1,5 @@
+# 构建工具链：build.sh 下载并按 sha256 校验后使用（sha1 与 Google 的 repository2-3.xml 一致）。
+# NDK 版本与 Flutter 3.47 默认的 ndkVersion（28.2.13676358）相同。静态链接进产物的只有 NDK 的 LLVM 运行库
+# （libc++ / libc++abi / libunwind / compiler-rt builtins），许可证见 licenses/llvm-runtime.txt。
+# 列：名称<TAB>版本<TAB>下载地址<TAB>sha256<TAB>保存文件名
+android-ndk	r28c (28.2.13676358)	https://dl.google.com/android/repository/android-ndk-r28c-linux.zip	dfb20d396df28ca02a8c708314b814a4d961dc9074f9a161932746f815aa552f	android-ndk-r28c-linux.zip

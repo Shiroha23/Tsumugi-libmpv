@@ -1,0 +1,45 @@
+mpv 0.42.0（Android）：导出 mpv_lavc_set_java_vm(void *vm)，内部调用 av_jni_set_java_vm(vm, NULL)。
+FFmpeg 静态链接进 libmpv.so，av_jni_set_java_vm 不会被导出；media_kit（media_kit/lib/src/player/native/utils/android_helper.dart）
+启动时经 FFI 查找本函数并传入 JavaVM*，供 libavcodec 的 MediaCodec 解码与 mpv 的 AudioTrack / Android 画面输出使用 JNI。
+与 media_kit 官方 Android 构建的同名补丁接口相同（按 mpv 0.42 的代码重写）。
+
+--- a/include/mpv/client.h
++++ b/include/mpv/client.h
+@@ -1735,6 +1735,14 @@
+ MPV_EXPORT void mpv_wakeup(mpv_handle *ctx);
+ 
+ /**
++ * Android only (Tsumugi-libmpv): calls av_jni_set_java_vm() with the given JavaVM*.
++ *
++ * FFmpeg is linked statically into libmpv, so av_jni_set_java_vm() is not exported. media_kit calls this
++ * function once at startup so that libavcodec (MediaCodec) and mpv (AudioTrack, Android surfaces) can use JNI.
++ */
++MPV_EXPORT int mpv_lavc_set_java_vm(void *vm);
++
++/**
+  * Set a custom function that should be called when there are new events. Use
+  * this if blocking in mpv_wait_event() to wait for new events is not feasible.
+  *
+--- a/player/client.c
++++ b/player/client.c
+@@ -22,6 +22,8 @@
+ #include <stdint.h>
+ #include <stdlib.h>
+ 
++#include <libavcodec/jni.h>
++
+ #include "common/common.h"
+ #include "common/global.h"
+ #include "common/msg.h"
+@@ -978,6 +980,11 @@
+     mp_mutex_unlock(&ctx->lock);
+ }
+ 
++int mpv_lavc_set_java_vm(void *vm)
++{
++    return av_jni_set_java_vm(vm, NULL);
++}
++
+ // map client API types to internal types
+ static const struct m_option type_conv[] = {
+     [MPV_FORMAT_STRING]     = { .type = CONF_TYPE_STRING },
